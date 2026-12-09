@@ -1,0 +1,9 @@
+name: CustomTalisman
+version: '1.0.1'
+main: ru.example.customtalisman.CustomTalisman
+api-version: '1.21'
+commands:
+  talisman:
+    description: Создание и настройка кастомных талисманов
+    usage: /talisman new <название>
+    permission: customtalisman.admin
