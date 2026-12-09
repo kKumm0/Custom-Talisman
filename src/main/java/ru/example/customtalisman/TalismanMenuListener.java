@@ -39,6 +39,7 @@ public class TalismanMenuListener implements Listener {
         List<EffectEntry> effects = new ArrayList<>();
         double damageDelta = 0.0;
         double heartsDelta = 0.0;
+        String customLore = null;
 
         TalismanSession(String rawName) {
             this.rawName = rawName;
@@ -46,7 +47,7 @@ public class TalismanMenuListener implements Listener {
     }
 
     private enum ChatInputMode {
-        EFFECTS, DAMAGE, HEARTS
+        EFFECTS, DAMAGE, HEARTS, LORE
     }
 
     private record TalismanMenuHolder() implements InventoryHolder {
@@ -73,6 +74,7 @@ public class TalismanMenuListener implements Listener {
         Inventory inv = Bukkit.createInventory(new TalismanMenuHolder(), 27,
                 Component.text("Создание талисмана", NamedTextColor.DARK_GRAY));
 
+        // 1. Бутылка зелья силы (слот 10) — эффекты
         ItemStack potionBtn = new ItemStack(Material.POTION);
         if (potionBtn.getItemMeta() instanceof PotionMeta pMeta) {
             pMeta.setBasePotionType(PotionType.STRENGTH);
@@ -80,34 +82,37 @@ public class TalismanMenuListener implements Listener {
             pMeta.displayName(Component.text("Настроить эффекты", NamedTextColor.AQUA, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false));
             List<Component> lore = new ArrayList<>();
             lore.add(Component.text("Нажмите, чтобы написать эффекты в чат", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
-            lore.add(Component.text("Пример: Прыжок 2, Регенерация, скорость 2", NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false));
             if (!session.effects.isEmpty()) {
                 lore.add(Component.empty());
-                lore.add(Component.text("Выбранные эффекты:", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false));
                 for (EffectEntry eff : session.effects) {
-                    lore.add(Component.text(" • " + eff.displayName(), NamedTextColor.GREEN).decoration(TextDecoration.ITALIC, false));
+                    lore.add(Component.text("• " + eff.displayName(), NamedTextColor.GREEN).decoration(TextDecoration.ITALIC, false));
                 }
             }
             pMeta.lore(lore);
             potionBtn.setItemMeta(pMeta);
         }
 
+        // 2. Железный меч (слот 12) — урон
         String dmgSign = session.damageDelta > 0 ? "+" : "";
         ItemStack swordBtn = createButton(Material.IRON_SWORD,
                 Component.text("Настроить урон (" + dmgSign + TalismanManager.formatNum(session.damageDelta) + ")", NamedTextColor.GOLD, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false),
-                List.of(
-                        Component.text("Нажмите, чтобы ввести бонус к урону в чат", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
-                        Component.text("Например: 4 (даст +4 урона в руке)", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false)
-                ));
+                List.of(Component.text("Нажмите, чтобы ввести число в чат", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)));
 
+        // 3. Красная шерсть (слот 14) — сердца
         String hpSign = session.heartsDelta > 0 ? "+" : "";
         ItemStack woolBtn = createButton(Material.RED_WOOL,
                 Component.text("Настроить сердца (" + hpSign + TalismanManager.formatNum(session.heartsDelta) + " ❤)", NamedTextColor.RED, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false),
-                List.of(
-                        Component.text("Нажмите, чтобы ввести число сердец в чат", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
-                        Component.text("Например: 2 (добавит) или -2 (заберёт)", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false)
-                ));
+                List.of(Component.text("Нажмите, чтобы ввести число в чат", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)));
 
+        // 4. Листок (слот 16) — описание
+        List<Component> paperLore = new ArrayList<>();
+        paperLore.add(Component.text("Нажмите, чтобы написать описание в чат", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
+        paperLore.add(Component.text("Статус: " + (session.customLore != null ? "Своё описание" : "Стандартное"), NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false));
+        ItemStack paperBtn = createButton(Material.PAPER,
+                Component.text("Настроить описание", NamedTextColor.WHITE, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false),
+                paperLore);
+
+        // 5. Изумрудный блок (слот 26 — справа снизу) — создать и выдать
         Component previewName = LegacyComponentSerializer.legacyAmpersand().deserialize(session.rawName);
         ItemStack confirmBtn = createButton(Material.EMERALD_BLOCK,
                 Component.text("СОЗДАТЬ И ПОЛУЧИТЬ ТАЛИСМАН", NamedTextColor.GREEN, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false),
@@ -116,9 +121,10 @@ public class TalismanMenuListener implements Listener {
                         Component.text("Нажмите, чтобы получить в инвентарь", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false)
                 ));
 
-        inv.setItem(11, potionBtn);
-        inv.setItem(13, swordBtn);
-        inv.setItem(15, woolBtn);
+        inv.setItem(10, potionBtn);
+        inv.setItem(12, swordBtn);
+        inv.setItem(14, woolBtn);
+        inv.setItem(16, paperBtn);
         inv.setItem(26, confirmBtn);
 
         player.openInventory(inv);
@@ -147,22 +153,28 @@ public class TalismanMenuListener implements Listener {
         int slot = event.getSlot();
         UUID uuid = player.getUniqueId();
 
-        if (slot == 11) {
+        if (slot == 10) {
             player.closeInventory();
             waitingChat.put(uuid, ChatInputMode.EFFECTS);
-            player.sendMessage(Component.text("Напишите в чат эффекты (например: Прыжок 2, Регенерация, скорость 2):", NamedTextColor.YELLOW));
-        } else if (slot == 13) {
+            player.sendMessage(Component.text("Напишите в чат эффекты:", NamedTextColor.YELLOW));
+        } else if (slot == 12) {
             player.closeInventory();
             waitingChat.put(uuid, ChatInputMode.DAMAGE);
-            player.sendMessage(Component.text("Напишите в чат бонус к урону (например: 4 или -2):", NamedTextColor.YELLOW));
-        } else if (slot == 15) {
+            player.sendMessage(Component.text("Напишите в чат число для урона:", NamedTextColor.YELLOW));
+        } else if (slot == 14) {
             player.closeInventory();
             waitingChat.put(uuid, ChatInputMode.HEARTS);
-            player.sendMessage(Component.text("Напишите в чат число сердец (например: 2 или -2):", NamedTextColor.YELLOW));
+            player.sendMessage(Component.text("Напишите в чат число сердец:", NamedTextColor.YELLOW));
+        } else if (slot == 16) {
+            player.closeInventory();
+            waitingChat.put(uuid, ChatInputMode.LORE);
+            player.sendMessage(Component.text("Напишите в чат описание (для новой строки используйте |):", NamedTextColor.YELLOW));
         } else if (slot == 26) {
             TalismanSession session = sessions.remove(uuid);
             if (session != null) {
-                ItemStack talisman = talismanManager.createTalismanItem(session.rawName, session.effects, session.damageDelta, session.heartsDelta);
+                ItemStack talisman = talismanManager.createTalismanItem(
+                        session.rawName, session.effects, session.damageDelta, session.heartsDelta, session.customLore
+                );
                 player.closeInventory();
                 player.getInventory().addItem(talisman);
                 player.sendMessage(Component.text("Талисман успешно создан и выдан вам!", NamedTextColor.GREEN));
@@ -184,7 +196,7 @@ public class TalismanMenuListener implements Listener {
         if (mode == ChatInputMode.EFFECTS) {
             List<EffectEntry> parsed = talismanManager.parseEffectsInput(msg);
             if (parsed.isEmpty()) {
-                player.sendMessage(Component.text("Не удалось распознать эффекты! Напишите, например: Прыжок 2, Регенерация, скорость 2", NamedTextColor.RED));
+                player.sendMessage(Component.text("Не удалось распознать эффекты! Попробуйте ещё раз:", NamedTextColor.RED));
                 return;
             }
 
@@ -209,7 +221,7 @@ public class TalismanMenuListener implements Listener {
                     openBuilderMenu(player);
                 });
             } catch (NumberFormatException e) {
-                player.sendMessage(Component.text("Ошибка! Введите число для урона (например: 4 или -2):", NamedTextColor.RED));
+                player.sendMessage(Component.text("Ошибка! Введите число:", NamedTextColor.RED));
             }
             return;
         }
@@ -227,8 +239,19 @@ public class TalismanMenuListener implements Listener {
                     openBuilderMenu(player);
                 });
             } catch (NumberFormatException e) {
-                player.sendMessage(Component.text("Ошибка! Введите число сердец (например: 2 или -2):", NamedTextColor.RED));
+                player.sendMessage(Component.text("Ошибка! Введите число сердец:", NamedTextColor.RED));
             }
+            return;
+        }
+
+        if (mode == ChatInputMode.LORE) {
+            waitingChat.remove(uuid);
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                TalismanSession session = sessions.get(uuid);
+                if (session != null) session.customLore = msg;
+                player.sendMessage(Component.text("Описание талисмана обновлено!", NamedTextColor.GREEN));
+                openBuilderMenu(player);
+            });
         }
     }
 

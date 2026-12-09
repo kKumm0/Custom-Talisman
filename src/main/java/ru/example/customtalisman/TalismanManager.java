@@ -19,6 +19,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 public class TalismanManager {
 
@@ -120,7 +121,7 @@ public class TalismanManager {
         return str.substring(0, 1).toUpperCase() + str.substring(1).toLowerCase();
     }
 
-    public ItemStack createTalismanItem(String rawName, List<EffectEntry> effects, double damageDelta, double heartsDelta) {
+    public ItemStack createTalismanItem(String rawName, List<EffectEntry> effects, double damageDelta, double heartsDelta, String customLoreRaw) {
         ItemStack item = new ItemStack(Material.TOTEM_OF_UNDYING);
         ItemMeta meta = item.getItemMeta();
         if (meta == null) return item;
@@ -134,22 +135,40 @@ public class TalismanManager {
         meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
 
         List<Component> lore = new ArrayList<>();
-        lore.add(Component.text("Держите в левой руке для активации:", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
 
-        for (EffectEntry eff : effects) {
-            lore.add(Component.text(" • " + eff.displayName(), NamedTextColor.AQUA).decoration(TextDecoration.ITALIC, false));
-        }
+        if (customLoreRaw != null && !customLoreRaw.isBlank()) {
+            // Если игрок ввёл своё описание на листке (разделитель строк | или перенос)
+            for (String line : customLoreRaw.split("\\||\\n")) {
+                lore.add(LegacyComponentSerializer.legacyAmpersand()
+                        .deserialize(line.trim())
+                        .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE));
+            }
+        } else {
+            // Стандартное описание по умолчанию
+            lore.add(Component.text("Работает когда в левой руке!", NamedTextColor.GRAY)
+                    .decoration(TextDecoration.ITALIC, false));
 
-        if (damageDelta != 0) {
-            String sign = damageDelta > 0 ? "+" : "";
-            NamedTextColor color = damageDelta > 0 ? NamedTextColor.GOLD : NamedTextColor.RED;
-            lore.add(Component.text(" • " + sign + formatNum(damageDelta) + " к урону", color).decoration(TextDecoration.ITALIC, false));
-        }
+            if (Double.compare(heartsDelta, 0.0) != 0) {
+                String sign = heartsDelta > 0 ? "+" : "";
+                NamedTextColor color = heartsDelta > 0 ? NamedTextColor.RED : NamedTextColor.DARK_RED;
+                lore.add(Component.text("• " + sign + formatNum(heartsDelta) + " ❤", color)
+                        .decoration(TextDecoration.ITALIC, false));
+            }
 
-        if (heartsDelta != 0) {
-            String sign = heartsDelta > 0 ? "+" : "";
-            NamedTextColor color = heartsDelta > 0 ? NamedTextColor.GREEN : NamedTextColor.RED;
-            lore.add(Component.text(" • " + sign + formatNum(heartsDelta) + "❤ здоровья", color).decoration(TextDecoration.ITALIC, false));
+            if (Double.compare(damageDelta, 0.0) != 0) {
+                String sign = damageDelta > 0 ? "+" : "";
+                NamedTextColor color = damageDelta > 0 ? NamedTextColor.GOLD : NamedTextColor.RED;
+                lore.add(Component.text("• " + sign + formatNum(damageDelta) + " 🗡", color)
+                        .decoration(TextDecoration.ITALIC, false));
+            }
+
+            if (!effects.isEmpty()) {
+                String joinedEffects = effects.stream()
+                        .map(EffectEntry::displayName)
+                        .collect(Collectors.joining(", "));
+                lore.add(Component.text("• " + joinedEffects + " 🧪", NamedTextColor.AQUA)
+                        .decoration(TextDecoration.ITALIC, false));
+            }
         }
 
         meta.lore(lore);
